@@ -59,7 +59,7 @@ function getAnnotation(e) {
 			annotationDiv.id = uri;
 			annotationDiv.className = "annotation";
 
-			if (parsedReponse.state !== "accepted") {
+			if (parsedReponse.state == "unreviewed") {
 				annotationDiv.insertAdjacentHTML(
 					"afterbegin",
 					unreviewedAnnotation
