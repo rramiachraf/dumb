@@ -55,18 +55,67 @@ type artistPreviewMetadata struct {
 	URL  string `json:"url"`
 }
 
+type albumPreloadedState struct {
+	Islands struct {
+		Album struct {
+			Image                 string `json:"coverArtThumbnailUrl"`
+			Name                  string `json:"name"`
+			ReleaseDate           string `json:"releaseDateForDisplay"`
+			Description           string `json:"descriptionPreview"`
+			artistPreviewMetadata `json:"artist"`
+		} `json:"album"`
+		AlbumAppearances []struct {
+			TrackNumber int `json:"trackNumber"`
+			Song        struct {
+				Title string `json:"title"`
+				Url   string `json:"url"`
+			} `json:"song"`
+		} `json:"albumAppearances"`
+	} `json:"islands"`
+}
+
 func (a *Album) parseAlbumData(doc *goquery.Document) error {
 	pageMetadata, exists := doc.Find("meta[itemprop='page_data']").Attr("content")
-	if !exists {
+	if exists && pageMetadata != "" {
+		var albumMetadataFromPage albumMetadata
+		if err := json.Unmarshal([]byte(pageMetadata), &albumMetadataFromPage); err != nil {
+			return err
+		}
+
+		if albumMetadataFromPage.Album.Name != "" {
+			albumData := albumMetadataFromPage.Album
+			a.Artist = ArtistPreview{
+				Name: albumData.artistPreviewMetadata.Name,
+				URL:  utils.TrimURL(albumData.artistPreviewMetadata.URL),
+			}
+			a.Name = albumData.Name
+			a.Image = albumData.Image
+			a.About = albumData.Description
+			a.ReleaseDate = albumData.ReleaseDate
+
+			for _, track := range albumMetadataFromPage.AlbumAppearances {
+				url := strings.ReplaceAll(track.Song.Url, "https://genius.com", "")
+				a.Tracks = append(a.Tracks, Track{Title: track.Song.Title, Url: url, Number: track.TrackNumber})
+			}
+
+			return nil
+		}
+	}
+
+	return a.parsePreloadedState(doc)
+}
+
+func (a *Album) parsePreloadedState(doc *goquery.Document) error {
+	var state albumPreloadedState
+	found, err := parsePreloadedState(doc, &state)
+	if err != nil {
+		return err
+	}
+	if !found {
 		return nil
 	}
 
-	var albumMetadataFromPage albumMetadata
-	if err := json.Unmarshal([]byte(pageMetadata), &albumMetadataFromPage); err != nil {
-		return err
-	}
-
-	albumData := albumMetadataFromPage.Album
+	albumData := state.Islands.Album
 	a.Artist = ArtistPreview{
 		Name: albumData.artistPreviewMetadata.Name,
 		URL:  utils.TrimURL(albumData.artistPreviewMetadata.URL),
@@ -76,7 +125,7 @@ func (a *Album) parseAlbumData(doc *goquery.Document) error {
 	a.About = albumData.Description
 	a.ReleaseDate = albumData.ReleaseDate
 
-	for _, track := range albumMetadataFromPage.AlbumAppearances {
+	for _, track := range state.Islands.AlbumAppearances {
 		url := strings.ReplaceAll(track.Song.Url, "https://genius.com", "")
 		a.Tracks = append(a.Tracks, Track{Title: track.Song.Title, Url: url, Number: track.TrackNumber})
 	}
