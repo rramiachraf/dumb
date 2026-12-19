@@ -109,7 +109,7 @@ func (a *Album) parseAlbumData(doc *goquery.Document) error {
 			albumData := albumMetadataFromPage.Album
 			a.Artist = ArtistPreview{
 				Name: albumData.artistPreviewMetadata.Name,
-				URL:  utils.TrimURL(albumData.artistPreviewMetadata.URL),
+				URL:  utils.TrimURL(albumData.URL),
 			}
 			a.Name = albumData.Name
 			a.Image = albumData.Image
@@ -191,7 +191,7 @@ func (a *Album) parsePreloadedState(doc *goquery.Document) error {
 	albumData := state.Islands.Album
 	a.Artist = ArtistPreview{
 		Name: albumData.artistPreviewMetadata.Name,
-		URL:  utils.TrimURL(albumData.artistPreviewMetadata.URL),
+		URL:  utils.TrimURL(albumData.URL),
 	}
 	a.Name = albumData.Name
 	a.Image = albumData.Image
