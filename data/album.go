@@ -2,6 +2,7 @@ package data
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -72,6 +73,28 @@ type albumPreloadedState struct {
 			} `json:"song"`
 		} `json:"albumAppearances"`
 	} `json:"islands"`
+	AlbumPage struct {
+		Album int `json:"album"`
+	} `json:"albumPage"`
+	Entities struct {
+		Albums map[string]struct {
+			Image       string `json:"coverArtThumbnailUrl"`
+			Name        string `json:"name"`
+			ReleaseDate string `json:"releaseDateForDisplay"`
+			Description string `json:"descriptionPreview"`
+			Artist      int    `json:"artist"`
+			Tracklist   []int  `json:"tracklist"`
+		} `json:"albums"`
+		Artists map[string]artistPreviewMetadata `json:"artists"`
+		Songs   map[string]struct {
+			Title string `json:"title"`
+			Url   string `json:"url"`
+		} `json:"songs"`
+		AlbumAppearances map[string]struct {
+			TrackNumber int `json:"trackNumber"`
+			Song        int `json:"song"`
+		} `json:"albumAppearances"`
+	} `json:"entities"`
 }
 
 func (a *Album) parseAlbumData(doc *goquery.Document) error {
@@ -112,6 +135,56 @@ func (a *Album) parsePreloadedState(doc *goquery.Document) error {
 		return err
 	}
 	if !found {
+		return nil
+	}
+
+	if state.AlbumPage.Album != 0 {
+		albumData, ok := state.Entities.Albums[strconv.Itoa(state.AlbumPage.Album)]
+		if !ok {
+			return nil
+		}
+
+		artistData := state.Entities.Artists[strconv.Itoa(albumData.Artist)]
+		a.Artist = ArtistPreview{
+			Name: artistData.Name,
+			URL:  utils.TrimURL(artistData.URL),
+		}
+		a.Name = albumData.Name
+		a.Image = albumData.Image
+		a.About = albumData.Description
+		a.ReleaseDate = albumData.ReleaseDate
+
+		for _, trackID := range albumData.Tracklist {
+			appearance, ok := state.Entities.AlbumAppearances[strconv.Itoa(trackID)]
+			if !ok {
+				for _, candidate := range state.Entities.AlbumAppearances {
+					if candidate.Song == trackID {
+						appearance = candidate
+						ok = true
+						break
+					}
+				}
+			}
+
+			songID := trackID
+			trackNumber := 0
+			if ok {
+				songID = appearance.Song
+				trackNumber = appearance.TrackNumber
+			}
+
+			song, ok := state.Entities.Songs[strconv.Itoa(songID)]
+			if !ok {
+				song, ok = state.Entities.Songs[strconv.Itoa(trackID)]
+			}
+			if !ok {
+				continue
+			}
+
+			url := strings.ReplaceAll(song.Url, "https://genius.com", "")
+			a.Tracks = append(a.Tracks, Track{Title: song.Title, Url: url, Number: trackNumber})
+		}
+
 		return nil
 	}
 
